@@ -1,0 +1,276 @@
+
+/* =========================================
+   AI VOICE CRM - GLOBAL TABLE DESIGN
+========================================= */
+
+table {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+    background: #ffffff;
+    border: 1px solid #e5e7eb;
+    border-radius: 12px;
+    overflow: hidden;
+    font-size: 14px;
+}
+
+/* TABLE HEADER */
+
+table thead th {
+    background: #f8fafc;
+    color: #475569;
+    font-size: 12px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    padding: 15px 16px;
+    text-align: left;
+    border-bottom: 1px solid #e5e7eb;
+    white-space: nowrap;
+}
+
+/* TABLE CELLS */
+
+table tbody td {
+    padding: 14px 16px;
+    color: #334155;
+    border-bottom: 1px solid #f1f5f9;
+    vertical-align: middle;
+}
+
+/* ALTERNATING ROWS */
+
+table tbody tr:nth-child(even) {
+    background: #fafbfc;
+}
+
+/* HOVER EFFECT */
+
+table tbody tr:hover {
+    background: #f1f5f9;
+    transition: background 0.2s ease;
+}
+
+/* LAST ROW */
+
+table tbody tr:last-child td {
+    border-bottom: none;
+}
+
+/* LINKS */
+
+table a {
+    color: #2563eb;
+    text-decoration: none;
+    font-weight: 600;
+}
+
+table a:hover {
+    text-decoration: underline;
+}
+
+/* BUTTONS */
+
+table button {
+    border: none;
+    border-radius: 6px;
+    padding: 7px 12px;
+    cursor: pointer;
+    font-weight: 600;
+    font-size: 12px;
+}
+
+/* STATUS LABELS */
+
+.status,
+.badge {
+    display: inline-block;
+    padding: 5px 10px;
+    border-radius: 20px;
+    font-size: 11px;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+/* RESPONSIVE TABLE */
+
+@media (max-width: 768px) {
+    table {
+        min-width: 650px;
+    }
+
+    main {
+        overflow-x: auto;
+    }
+
+    table thead th,
+    table tbody td {
+        padding: 11px 12px;
+    }
+}
+
+/* =========================================
+   CONTACTS PAGE - COMMON DESIGN
+========================================= */
+
+.grid {
+    gap: 24px;
+}
+
+.grid > .panel {
+    background: #ffffff;
+    border: 1px solid #e5e7eb;
+    border-radius: 16px;
+    padding: 28px;
+    box-shadow: 0 2px 5px rgba(15, 23, 42, 0.03);
+}
+
+/* Contact forms */
+
+.grid > .panel input {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 13px 16px;
+    margin: 8px 0;
+    border: 1px solid #d5dce7;
+    border-radius: 10px;
+    font-size: 15px;
+}
+
+.grid > .panel input:focus {
+    outline: none;
+    border-color: #2563eb;
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.10);
+}
+
+.grid > .panel button {
+    padding: 11px 20px;
+    border: none;
+    border-radius: 9px;
+    background: #2563eb;
+    color: #ffffff;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.grid > .panel button:hover {
+    background: #1d4ed8;
+}
+
+/* Search form */
+
+.grid > .panel .search {
+    margin-bottom: 16px;
+}
+
+/* Contact list entries */
+
+.grid > .panel .row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 18px;
+    padding: 18px 0;
+    border-bottom: 1px solid #e9edf3;
+}
+
+.grid > .panel .row:last-child {
+    border-bottom: none;
+}
+
+.grid > .panel .row b {
+    color: #172554;
+    font-size: 15px;
+}
+
+.grid > .panel .row small {
+    display: inline-block;
+    margin-top: 5px;
+    color: #64748b;
+    line-height: 1.6;
+}
+
+/* Edit contact */
+
+.grid > .panel .row details summary {
+    cursor: pointer;
+    color: #2563eb;
+    font-weight: 600;
+}
+
+.grid > .panel .row details form {
+    min-width: 220px;
+    padding: 12px 0;
+}
+
+/* Delete button */
+
+.grid > .panel .row button.danger {
+    background: #dc2626;
+}
+
+.grid > .panel .row button.danger:hover {
+    background: #b91c1c;
+}
+
+/* Mobile layout */
+
+@media (max-width: 768px) {
+    .grid > .panel .row {
+        flex-wrap: wrap;
+        align-items: flex-start;
+    }
+
+    .grid > .panel .row details form {
+        width: 100%;
+    }
+}
+
+/* =========================================
+   LEADS PAGE - ADDITIONAL STYLING
+========================================= */
+
+.grid > .panel select,
+.grid > .panel textarea {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 12px 14px;
+    margin: 8px 0;
+    border: 1px solid #d5dce7;
+    border-radius: 10px;
+    background: #ffffff;
+    font-size: 15px;
+}
+
+.grid > .panel select:focus,
+.grid > .panel textarea:focus {
+    outline: none;
+    border-color: #2563eb;
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.10);
+}
+
+.grid > .panel textarea {
+    min-height: 110px;
+    resize: vertical;
+}
+
+/* Lead status badge */
+
+.grid > .panel .badge {
+    background: #e0e7ff;
+    color: #3730a3;
+    padding: 5px 11px;
+    border-radius: 20px;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+/* Lead action forms */
+
+.grid > .panel .row form {
+    min-width: 110px;
+}
+
+.grid > .panel .row form select {
+    min-width: 110px;
+}

@@ -1,0 +1,496 @@
+
+{% extends "base.html" %}
+
+{% block content %}
+
+<style>
+.inbound-container {
+    max-width: 1000px;
+    margin: 25px auto;
+}
+
+.inbound-card {
+    background: white;
+    padding: 25px;
+    border-radius: 12px;
+    border: 1px solid #e5e7eb;
+    margin-bottom: 22px;
+}
+
+.muted { color: #6b7280; }
+
+.incoming-panel {
+    margin-top: 22px;
+    padding: 30px 20px;
+    background: #f8fafc;
+    border: 1px solid #e5e7eb;
+    border-radius: 9px;
+    text-align: center;
+}
+
+.caller-avatar {
+    width: 75px;
+    height: 75px;
+    margin: 10px auto 18px;
+    border-radius: 50%;
+    background: #dbeafe;
+    color: #2563eb;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 30px;
+    font-weight: bold;
+}
+
+.caller-details p { margin: 12px 0; }
+
+.inbound-status {
+    display: inline-block;
+    margin-top: 12px;
+    padding: 8px 16px;
+    background: #e5e7eb;
+    color: #374151;
+    border-radius: 20px;
+    font-size: 13px;
+}
+
+.inbound-button {
+    margin: 15px 5px 0;
+    padding: 12px 24px;
+    border: none;
+    border-radius: 7px;
+    font-weight: 600;
+    cursor: pointer;
+    color: white;
+}
+
+.inbound-button:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+}
+
+.accept-button { background: #16a34a; }
+.reject-button { background: #dc2626; }
+.end-button { background: #374151; }
+.simulate-button { background: #2563eb; }
+
+.simulation-controls {
+    margin-top: 22px;
+    padding: 20px;
+    background: #f9fafb;
+    border: 1px solid #e5e7eb;
+    border-radius: 9px;
+}
+
+.simulation-controls input {
+    width: min(100%, 350px);
+    padding: 11px;
+    border: 1px solid #d1d5db;
+    border-radius: 7px;
+    margin: 8px 0;
+}
+
+#inbound_message {
+    margin-top: 20px;
+    line-height: 1.5;
+}
+
+.simulation-note {
+    background: #eff6ff;
+    color: #1e40af;
+    padding: 12px;
+    border-radius: 7px;
+    margin-top: 15px;
+    font-size: 13px;
+}
+
+@media(max-width:600px) {
+    .inbound-card { padding: 16px; }
+}
+</style>
+
+<div class="inbound-container">
+
+    <div class="inbound-card">
+
+        <h2>Inbound Calling</h2>
+
+        <p class="muted">
+            Incoming call management and caller information.
+        </p>
+
+        <div class="incoming-panel">
+
+            <div class="caller-avatar" id="caller_avatar">?</div>
+
+            <h3 id="call_heading">Waiting for Incoming Call</h3>
+
+            <div class="caller-details">
+
+                <p>
+                    <strong>Caller Name:</strong>
+                    <span id="caller_name">Not available</span>
+                </p>
+
+                <p>
+                    <strong>Phone Number:</strong>
+                    <span id="caller_phone">Not available</span>
+                </p>
+
+                <p>
+                    <strong>Call Type:</strong> Incoming (Simulation)
+                </p>
+
+            </div>
+
+            <span class="inbound-status" id="inbound_status">
+                Checking status...
+            </span>
+
+            <div>
+
+                <button
+                    type="button"
+                    class="inbound-button accept-button"
+                    id="accept_button"
+                    onclick="answerCall()"
+                    disabled>
+                    Accept Call
+                </button>
+
+                <button
+                    type="button"
+                    class="inbound-button reject-button"
+                    id="reject_button"
+                    onclick="rejectCall()"
+                    disabled>
+                    Reject Call
+                </button>
+
+                <button
+                    type="button"
+                    class="inbound-button end-button"
+                    id="end_button"
+                    onclick="endCall()"
+                    disabled>
+                    End Call
+                </button>
+
+            </div>
+
+            <p class="muted" id="inbound_message">
+                Checking inbound status...
+            </p>
+
+        </div>
+
+        <div class="simulation-controls">
+
+            <h3>Test Inbound Call</h3>
+
+            <p class="muted">
+                Generate a simulated incoming call to test your CRM.
+            </p>
+
+            <label for="test_phone">
+                <strong>Caller Phone Number</strong>
+            </label>
+
+            <br>
+
+            <input
+                type="tel"
+                id="test_phone"
+                value="+15551234567"
+                placeholder="Enter caller phone number">
+
+            <br>
+
+            <button
+                type="button"
+                class="inbound-button simulate-button"
+                id="simulate_button"
+                onclick="simulateCall()">
+                Simulate Incoming Call
+            </button>
+
+        </div>
+
+        <div class="simulation-note">
+            <strong>Development mode:</strong>
+            These are simulated calls only. No real telephone
+            connection or audio is created through Telnyx.
+        </div>
+
+    </div>
+
+    <div class="inbound-card">
+
+        <h3>Recent Incoming Calls</h3>
+
+        <p class="muted">
+            Completed simulated calls are saved in your CRM
+            Call History. Open the Call History page to view them.
+        </p>
+
+        <a href="/calls">View Call History</a>
+
+    </div>
+
+</div>
+
+<script>
+
+const statusElement =
+    document.getElementById("inbound_status");
+
+const messageElement =
+    document.getElementById("inbound_message");
+
+const acceptButton =
+    document.getElementById("accept_button");
+
+const rejectButton =
+    document.getElementById("reject_button");
+
+const endButton =
+    document.getElementById("end_button");
+
+const simulateButton =
+    document.getElementById("simulate_button");
+
+
+async function apiRequest(url, method = "GET", data = null) {
+
+    const options = {
+        method: method,
+        headers: {}
+    };
+
+    if (data !== null) {
+        options.headers["Content-Type"] = "application/json";
+        options.body = JSON.stringify(data);
+    }
+
+    const response = await fetch(url, options);
+
+    const result = await response.json();
+
+    if (!response.ok || !result.success) {
+        throw new Error(
+            result.message || "Request failed."
+        );
+    }
+
+    return result;
+}
+
+
+function showMessage(message) {
+    messageElement.textContent = message;
+}
+
+
+function updateInterface(result) {
+
+    const call = result.call;
+
+    if (!call) {
+
+        document.getElementById("call_heading").textContent =
+            "Waiting for Incoming Call";
+
+        document.getElementById("caller_name").textContent =
+            "Not available";
+
+        document.getElementById("caller_phone").textContent =
+            "Not available";
+
+        document.getElementById("caller_avatar").textContent =
+            "?";
+
+        statusElement.textContent = "No Active Call";
+
+        acceptButton.disabled = true;
+        rejectButton.disabled = true;
+        endButton.disabled = true;
+        simulateButton.disabled = false;
+
+        showMessage(
+            "No active simulated call. You can generate a test call below."
+        );
+
+        return;
+    }
+
+    document.getElementById("caller_name").textContent =
+        call.contact_name || "Unknown Caller";
+
+    document.getElementById("caller_phone").textContent =
+        call.phone || "Not available";
+
+    document.getElementById("caller_avatar").textContent =
+        (call.contact_name || "?").charAt(0).toUpperCase();
+
+    document.getElementById("call_heading").textContent =
+        "Incoming Call";
+
+    statusElement.textContent = call.status;
+
+    const ringing = call.status === "Ringing";
+
+    const answered =
+        call.status === "Answered (Simulation)";
+
+    acceptButton.disabled = !ringing;
+    rejectButton.disabled = !ringing;
+    endButton.disabled = !answered;
+
+    simulateButton.disabled = true;
+
+    showMessage(
+        "Simulation active. No real telephone audio is connected."
+    );
+}
+
+
+async function checkInboundStatus() {
+
+    try {
+
+        const result = await apiRequest(
+            "/api/inbound/status"
+        );
+
+        updateInterface(result);
+
+    } catch (error) {
+
+        statusElement.textContent = "Status unavailable";
+
+        showMessage(error.message);
+
+    }
+}
+
+
+async function simulateCall() {
+
+    const phone =
+        document.getElementById("test_phone").value.trim();
+
+    if (!phone) {
+        alert("Please enter a caller phone number.");
+        return;
+    }
+
+    simulateButton.disabled = true;
+
+    try {
+
+        const result = await apiRequest(
+            "/api/inbound/simulate",
+            "POST",
+            { phone: phone }
+        );
+
+        showMessage(result.message);
+
+        await checkInboundStatus();
+
+    } catch (error) {
+
+        showMessage(error.message);
+
+        simulateButton.disabled = false;
+
+    }
+}
+
+
+async function answerCall() {
+
+    acceptButton.disabled = true;
+
+    try {
+
+        const result = await apiRequest(
+            "/api/inbound/answer",
+            "POST"
+        );
+
+        showMessage(result.message);
+
+        await checkInboundStatus();
+
+    } catch (error) {
+
+        showMessage(error.message);
+
+        await checkInboundStatus();
+
+    }
+}
+
+
+async function rejectCall() {
+
+    rejectButton.disabled = true;
+
+    try {
+
+        const result = await apiRequest(
+            "/api/inbound/reject",
+            "POST"
+        );
+
+        showMessage(result.message);
+
+        await checkInboundStatus();
+
+    } catch (error) {
+
+        showMessage(error.message);
+
+        await checkInboundStatus();
+
+    }
+}
+
+
+async function endCall() {
+
+    endButton.disabled = true;
+
+    try {
+
+        const result = await apiRequest(
+            "/api/inbound/end",
+            "POST"
+        );
+
+        showMessage(result.message);
+
+        await checkInboundStatus();
+
+    } catch (error) {
+
+        showMessage(error.message);
+
+        await checkInboundStatus();
+
+    }
+}
+
+
+document.addEventListener("DOMContentLoaded", function() {
+
+    checkInboundStatus();
+
+    setInterval(checkInboundStatus, 2000);
+
+});
+
+</script>
+
+{% endblock %}
