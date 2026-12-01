@@ -1,10 +1,11 @@
 import os
+import re
 import secrets
 from datetime import datetime
 from typing import Optional
 
 import httpx
-
+from .telnyx_service import get_telnyx_config_status
 from fastapi import FastAPI, Request, Form, HTTPException
 from fastapi.responses import (
     HTMLResponse,
@@ -396,8 +397,32 @@ with SessionLocal() as db:
 app = FastAPI(
     title="AI Voice CRM"
 )
+# ============================================================
+# TELNYX CONFIGURATION STATUS
+# ============================================================
 
+@app.get("/api/telnyx/config-status")
+async def telnyx_config_status():
 
+    return {
+        "success": True,
+        "telnyx": get_telnyx_config_status()
+    }
+# ============================================================
+# TELNYX WEBHOOK - TEMPORARILY BLOCKED
+# ============================================================
+
+@app.post("/api/telnyx/webhook")
+async def telnyx_webhook():
+
+    return JSONResponse(
+        status_code=403,
+        content={
+            "success": False,
+            "status": "verification_not_configured",
+            "message": "Telnyx webhook verification is not configured. Event rejected."
+        }
+    )
 # ============================================================
 # STATIC FILES
 # ============================================================
@@ -620,6 +645,12 @@ def dashboard(request: Request):
             )
         ).first()
 
+        recent_calls = db.scalars(
+            select(CallHistory).order_by(
+                CallHistory.id.desc()
+            ).limit(5)
+        ).all()
+
     return templates.TemplateResponse(
         request=request,
         name="dashboard.html",
@@ -633,7 +664,8 @@ def dashboard(request: Request):
             unsuccessful_calls=unsuccessful_calls,
             follow_ups=follow_ups,
             voice_configurations=voice_configurations,
-            latest_voice=latest_voice
+            latest_voice=latest_voice,
+            recent_calls=recent_calls
         )
     )
 
@@ -1140,21 +1172,13 @@ def voice_architecture_page(request: Request):
 
 @app.post("/voice-architecture")
 def add_voice_architecture(
-
     request: Request,
-
     industry: str = Form(...),
-
     voice_type: str = Form(...),
-
     voice_gender: str = Form(...),
-
     voice_style: str = Form(...),
-
     usage_area: str = Form(...),
-
     voice_provider: str = Form("")
-
 ):
 
     g = guard(request)
@@ -1217,8 +1241,126 @@ def delete_voice_architecture(
 
 
 # ============================================================
-# INBOUND CALLING
+# INBOUND AND OUTBOUND CALLING - LOCAL SIMULATION
 # ============================================================
+
+# This is a local workflow simulation only. It does not connect to
+# Telnyx, place telephone calls, receive calls, or transmit audio.
+# The state is held in memory and resets when the server restarts.
+# One active simulated call is allowed at a time.
+_active_call = None
+
+
+def _valid_phone(phone: str) -> bool:
+    return bool(
+        re.fullmatch(
+            r"\+?[0-9\s()\-]{7,30}",
+            phone or ""
+        )
+    )
+
+
+def _find_contact_name(phone: str) -> str:
+    normalized = re.sub(r"\D", "", phone or "")
+
+    with SessionLocal() as db:
+        contacts = db.scalars(
+            select(Contact)
+        ).all()
+
+        for contact in contacts:
+            contact_phone = re.sub(
+                r"\D",
+                "",
+                contact.phone or ""
+            )
+
+            if contact_phone == normalized:
+                return contact.name
+
+    return "Unknown Caller"
+
+
+def _active_call_response():
+    if not _active_call:
+        return {
+            "success": True,
+            "active_call": False,
+            "calling_enabled": False,
+            "simulation_enabled": True,
+            "call": None,
+            "status": "No Active Call"
+        }
+
+    return {
+        "success": True,
+        "active_call": True,
+        "calling_enabled": False,
+        "simulation_enabled": True,
+        "call": {
+            "direction": _active_call["direction"],
+            "contact_name": _active_call["contact_name"],
+            "phone": _active_call["phone"],
+            "status": _active_call["status"]
+        },
+        "status": _active_call["status"]
+    }
+
+
+def _save_active_call(result: str):
+    """Save the active simulated call to Call History and clear its state."""
+    global _active_call
+
+    if not _active_call:
+        return None
+
+    call_data = _active_call.copy()
+    answered_at = call_data.get("answered_at")
+
+    duration = 0
+    if answered_at:
+        duration = max(
+            0,
+            int(
+                (datetime.utcnow() - answered_at).total_seconds()
+            )
+        )
+
+    if call_data["direction"] == "inbound":
+        call_type = "Inbound (Simulated)"
+    else:
+        call_type = "Outbound (Simulated)"
+
+    with SessionLocal() as db:
+        db.add(
+            CallHistory(
+                contact_name=call_data["contact_name"],
+                phone=call_data["phone"],
+                call_type=call_type,
+                duration_seconds=duration,
+                result=result,
+                lead_status="Not a Lead",
+                ai_summary=(
+                    f"{call_type}. "
+                    "No real telephone connection or audio was used."
+                ),
+                keywords=f"simulated, {call_data['direction']}",
+                recall_required="No"
+            )
+        )
+        db.commit()
+
+    _active_call = None
+
+    return {
+        "saved": True,
+        "duration_seconds": duration
+    }
+
+
+# -------------------------
+# INBOUND CALLING PAGE
+# -------------------------
 
 @app.get(
     "/inbound",
@@ -1233,22 +1375,264 @@ def inbound(request: Request):
 
     return templates.TemplateResponse(
         request=request,
-        name="placeholder.html",
-        context=ctx(
-            request,
-            title="Inbound Calling",
-            description=(
-                "Inbound calling is currently a "
-                "display-only placeholder. "
-                "A voice provider can be connected later."
-            )
-        )
+        name="inbound.html",
+        context=ctx(request)
     )
 
 
-# ============================================================
-# OUTBOUND CALLING
-# ============================================================
+# -------------------------
+# INBOUND CALL STATUS
+# -------------------------
+
+@app.get("/api/inbound/status")
+def inbound_status(request: Request):
+
+    if not logged_in(request):
+        return JSONResponse(
+            {
+                "success": False,
+                "message": "Please log in first."
+            },
+            status_code=401
+        )
+
+    if _active_call and _active_call["direction"] == "inbound":
+        return _active_call_response()
+
+    return {
+        "success": True,
+        "calling_enabled": False,
+        "simulation_enabled": True,
+        "active_call": False,
+        "call": None,
+        "status": "No Active Inbound Call",
+        "message": "No simulated inbound call is active."
+    }
+
+
+# -------------------------
+# SIMULATE INBOUND CALL
+# -------------------------
+
+@app.post("/api/inbound/simulate")
+async def simulate_inbound(request: Request):
+
+    global _active_call
+
+    if not logged_in(request):
+        return JSONResponse(
+            {
+                "success": False,
+                "message": "Please log in first."
+            },
+            status_code=401
+        )
+
+    if _active_call:
+        return JSONResponse(
+            {
+                "success": False,
+                "message": "Another simulated call is already active."
+            },
+            status_code=409
+        )
+
+    try:
+        data = await request.json()
+    except Exception:
+        data = {}
+
+    phone = str(
+        data.get("phone", "+15551234567")
+    ).strip()
+
+    if not _valid_phone(phone):
+        return JSONResponse(
+            {
+                "success": False,
+                "message": "Enter a valid phone number."
+            },
+            status_code=400
+        )
+
+    _active_call = {
+        "direction": "inbound",
+        "contact_name": _find_contact_name(phone),
+        "phone": phone,
+        "status": "Ringing",
+        "started_at": datetime.utcnow(),
+        "answered_at": None
+    }
+
+    return {
+        "success": True,
+        "simulation": True,
+        "active_call": True,
+        "calling_enabled": False,
+        "call": {
+            "contact_name": _active_call["contact_name"],
+            "phone": phone,
+            "status": "Ringing"
+        },
+        "message": (
+            "Simulated inbound call is ringing. "
+            "No real call was received."
+        )
+    }
+
+
+# -------------------------
+# ANSWER INBOUND CALL
+# -------------------------
+
+@app.post("/api/inbound/answer")
+def answer_inbound(request: Request):
+
+    if not logged_in(request):
+        return JSONResponse(
+            {
+                "success": False,
+                "message": "Please log in first."
+            },
+            status_code=401
+        )
+
+    if (
+        not _active_call
+        or _active_call["direction"] != "inbound"
+    ):
+        return JSONResponse(
+            {
+                "success": False,
+                "message": "No active inbound call."
+            },
+            status_code=404
+        )
+
+    if _active_call["status"] != "Ringing":
+        return JSONResponse(
+            {
+                "success": False,
+                "message": "This call has already been answered."
+            },
+            status_code=409
+        )
+
+    _active_call["status"] = "Answered (Simulation)"
+    _active_call["answered_at"] = datetime.utcnow()
+
+    return {
+        "success": True,
+        "simulation": True,
+        "status": _active_call["status"],
+        "message": (
+            "Simulated inbound call answered. "
+            "No audio connection exists."
+        )
+    }
+
+
+# -------------------------
+# REJECT INBOUND CALL
+# -------------------------
+
+@app.post("/api/inbound/reject")
+def reject_inbound(request: Request):
+
+    if not logged_in(request):
+        return JSONResponse(
+            {
+                "success": False,
+                "message": "Please log in first."
+            },
+            status_code=401
+        )
+
+    if (
+        not _active_call
+        or _active_call["direction"] != "inbound"
+    ):
+        return JSONResponse(
+            {
+                "success": False,
+                "message": "No active inbound call."
+            },
+            status_code=404
+        )
+
+    saved = _save_active_call(
+        "Rejected (Simulation)"
+    )
+
+    return {
+        "success": True,
+        "simulation": True,
+        "status": "Rejected (Simulation)",
+        "call_history_saved": bool(saved),
+        "duration_seconds": saved["duration_seconds"] if saved else 0,
+        "message": (
+            "Simulated inbound call rejected "
+            "and saved to Call History."
+        )
+    }
+
+
+# -------------------------
+# END INBOUND CALL
+# -------------------------
+
+@app.post("/api/inbound/end")
+def end_inbound(request: Request):
+
+    if not logged_in(request):
+        return JSONResponse(
+            {
+                "success": False,
+                "message": "Please log in first."
+            },
+            status_code=401
+        )
+
+    if (
+        not _active_call
+        or _active_call["direction"] != "inbound"
+    ):
+        return JSONResponse(
+            {
+                "success": False,
+                "message": "No active inbound call."
+            },
+            status_code=404
+        )
+
+    if _active_call["status"] == "Ringing":
+        return JSONResponse(
+            {
+                "success": False,
+                "message": "Answer or reject the call first."
+            },
+            status_code=409
+        )
+
+    saved = _save_active_call(
+        "Completed (Simulation)"
+    )
+
+    return {
+        "success": True,
+        "simulation": True,
+        "status": "Completed (Simulation)",
+        "call_history_saved": bool(saved),
+        "duration_seconds": saved["duration_seconds"] if saved else 0,
+        "message": (
+            "Inbound call ended and saved to Call History."
+        )
+    }
+
+
+# -------------------------
+# OUTBOUND CALLING PAGE
+# -------------------------
 
 @app.get(
     "/outbound",
@@ -1261,19 +1645,251 @@ def outbound(request: Request):
     if g:
         return g
 
+    with SessionLocal() as db:
+        contacts = db.scalars(
+            select(Contact).order_by(
+                Contact.name.asc()
+            )
+        ).all()
+
     return templates.TemplateResponse(
         request=request,
-        name="placeholder.html",
+        name="outbound.html",
         context=ctx(
             request,
-            title="Outbound Calling",
-            description=(
-                "Outbound calling is currently a "
-                "display-only placeholder. "
-                "A voice provider can be connected later."
-            )
+            contacts=contacts
         )
     )
+
+
+# -------------------------
+# PREPARE OUTBOUND CALL
+# -------------------------
+
+@app.post("/api/outbound/prepare")
+async def prepare_outbound(request: Request):
+
+    if not logged_in(request):
+        return JSONResponse(
+            {
+                "success": False,
+                "message": "Please log in first."
+            },
+            status_code=401
+        )
+
+    try:
+        data = await request.json()
+    except Exception:
+        return JSONResponse(
+            {
+                "success": False,
+                "message": "Invalid request data."
+            },
+            status_code=400
+        )
+
+    name = str(
+        data.get("contact_name", "")
+    ).strip()
+
+    phone = str(
+        data.get("phone_number", "")
+    ).strip()
+
+    if not name or not phone:
+        return JSONResponse(
+            {
+                "success": False,
+                "message": (
+                    "Name and phone number are required."
+                )
+            },
+            status_code=400
+        )
+
+    if not _valid_phone(phone):
+        return JSONResponse(
+            {
+                "success": False,
+                "message": "Invalid phone number."
+            },
+            status_code=400
+        )
+
+    return {
+        "success": True,
+        "contact_name": name,
+        "phone_number": phone,
+        "status": "Prepared",
+        "calling_enabled": False,
+        "simulation_enabled": True,
+        "message": (
+            "Details validated. "
+            "Ready to start a simulated call."
+        )
+    }
+
+
+# -------------------------
+# START OUTBOUND SIMULATED CALL
+# -------------------------
+
+@app.post("/api/outbound/start")
+async def start_outbound(request: Request):
+
+    global _active_call
+
+    if not logged_in(request):
+        return JSONResponse(
+            {
+                "success": False,
+                "message": "Please log in first."
+            },
+            status_code=401
+        )
+
+    if _active_call:
+        return JSONResponse(
+            {
+                "success": False,
+                "message": (
+                    "Another simulated call is already active."
+                )
+            },
+            status_code=409
+        )
+
+    try:
+        data = await request.json()
+    except Exception:
+        return JSONResponse(
+            {
+                "success": False,
+                "message": "Invalid request data."
+            },
+            status_code=400
+        )
+
+    name = str(
+        data.get("contact_name", "")
+    ).strip()
+
+    phone = str(
+        data.get("phone_number", "")
+    ).strip()
+
+    if not name or not _valid_phone(phone):
+        return JSONResponse(
+            {
+                "success": False,
+                "message": (
+                    "Enter a valid name and phone number."
+                )
+            },
+            status_code=400
+        )
+
+    now = datetime.utcnow()
+
+    _active_call = {
+        "direction": "outbound",
+        "contact_name": name,
+        "phone": phone,
+        "status": "In Progress (Simulation)",
+        "started_at": now,
+        "answered_at": now
+    }
+
+    return {
+        "success": True,
+        "simulation": True,
+        "active_call": True,
+        "calling_enabled": False,
+        "contact_name": name,
+        "phone_number": phone,
+        "status": _active_call["status"],
+        "message": (
+            "Simulated outbound call started. "
+            "No real telephone call was placed."
+        )
+    }
+
+
+# -------------------------
+# OUTBOUND CALL STATUS
+# -------------------------
+
+@app.get("/api/outbound/status")
+def outbound_status(request: Request):
+
+    if not logged_in(request):
+        return JSONResponse(
+            {
+                "success": False,
+                "message": "Please log in first."
+            },
+            status_code=401
+        )
+
+    if (
+        _active_call
+        and _active_call["direction"] == "outbound"
+    ):
+        return _active_call_response()
+
+    return {
+        "success": True,
+        "calling_enabled": False,
+        "simulation_enabled": True,
+        "active_call": False,
+        "call": None,
+        "status": "No Active Outbound Call"
+    }
+
+
+# -------------------------
+# END OUTBOUND SIMULATED CALL
+# -------------------------
+
+@app.post("/api/outbound/end")
+def end_outbound(request: Request):
+
+    if not logged_in(request):
+        return JSONResponse(
+            {
+                "success": False,
+                "message": "Please log in first."
+            },
+            status_code=401
+        )
+
+    if (
+        not _active_call
+        or _active_call["direction"] != "outbound"
+    ):
+        return JSONResponse(
+            {
+                "success": False,
+                "message": "No active outbound call."
+            },
+            status_code=404
+        )
+
+    saved = _save_active_call(
+        "Completed (Simulation)"
+    )
+
+    return {
+        "success": True,
+        "simulation": True,
+        "status": "Completed (Simulation)",
+        "call_history_saved": bool(saved),
+        "duration_seconds": saved["duration_seconds"] if saved else 0,
+        "message": (
+            "Outbound call ended and saved to Call History."
+        )
+    }
 
 
 # ============================================================

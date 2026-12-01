@@ -1,3 +1,4 @@
+
 {% extends 'base.html' %}
 
 {% block content %}
@@ -8,48 +9,31 @@
     Your AI voice operations at a glance.
 </p>
 
-
 <!-- MAIN CRM STATISTICS -->
 
 <section class="cards">
 
     <div class="card">
-
         <b>{{ contacts }}</b>
-
         <span>Contacts</span>
-
     </div>
 
-
     <div class="card">
-
         <b>{{ leads }}</b>
-
         <span>Total Leads</span>
-
     </div>
 
-
     <div class="card">
-
         <b>{{ new }}</b>
-
         <span>New Leads</span>
-
     </div>
 
-
     <div class="card">
-
         <b>{{ total_calls }}</b>
-
         <span>Total Calls</span>
-
     </div>
 
 </section>
-
 
 <!-- VOICE ARCHITECTURE SUMMARY -->
 
@@ -62,56 +46,35 @@
     <div class="cards">
 
         <div class="card">
-
             <b>{{ latest_voice.industry }}</b>
-
             <span>Industry</span>
-
         </div>
 
-
         <div class="card">
-
             <b>{{ latest_voice.voice_type }}</b>
-
             <span>Voice Type</span>
-
         </div>
 
-
         <div class="card">
-
             <b>{{ latest_voice.voice_gender }}</b>
-
             <span>Voice Gender</span>
-
         </div>
 
-
         <div class="card">
-
             <b>{{ latest_voice.voice_style }}</b>
-
             <span>Voice Style</span>
-
         </div>
 
     </div>
 
-
     <br>
 
-
     <p>
-
         <strong>Where Used:</strong>
         {{ latest_voice.usage_area }}
-
     </p>
 
-
     <p>
-
         <strong>Voice Provider:</strong>
 
         {% if latest_voice.voice_provider %}
@@ -119,29 +82,17 @@
         {% else %}
             Not configured
         {% endif %}
-
     </p>
 
-
-    <a
-        class="button"
-        href="/voice-architecture"
-    >
+    <a class="button" href="/voice-architecture">
         Manage Voice Architecture
     </a>
 
-
     {% else %}
 
-    <p>
-        No voice architecture has been configured yet.
-    </p>
+    <p>No voice architecture has been configured yet.</p>
 
-
-    <a
-        class="button"
-        href="/voice-architecture"
-    >
+    <a class="button" href="/voice-architecture">
         + Configure Voice
     </a>
 
@@ -149,6 +100,86 @@
 
 </section>
 
+<!-- RECENT CALL ACTIVITY -->
+
+<section class="panel">
+
+    <h2>📞 Recent Call Activity</h2>
+
+    {% if recent_calls %}
+
+    <div style="overflow-x:auto;">
+
+        <table style="width:100%; border-collapse:collapse;">
+
+            <thead>
+                <tr style="text-align:left; border-bottom:1px solid #ddd;">
+                    <th style="padding:12px;">Contact</th>
+                    <th style="padding:12px;">Phone</th>
+                    <th style="padding:12px;">Call Type</th>
+                    <th style="padding:12px;">Status</th>
+                    <th style="padding:12px;">Duration</th>
+                    <th style="padding:12px;">Date & Time</th>
+                </tr>
+            </thead>
+
+            <tbody>
+
+                {% for call in recent_calls %}
+
+                <tr style="border-bottom:1px solid #eee;">
+
+                    <td style="padding:12px;">
+                        {{ call.contact_name or "Unknown Caller" }}
+                    </td>
+
+                    <td style="padding:12px;">
+                        {{ call.phone or "-" }}
+                    </td>
+
+                    <td style="padding:12px;">
+                        {{ call.call_type }}
+                    </td>
+
+                    <td style="padding:12px;">
+                        {{ call.result }}
+                    </td>
+
+                    <td style="padding:12px;">
+                        {{ call.duration_seconds }} sec
+                    </td>
+
+                    <td style="padding:12px;">
+                        {% if call.created_at %}
+                            {{ call.created_at.strftime("%d-%m-%Y %I:%M %p") }}
+                        {% else %}
+                            -
+                        {% endif %}
+                    </td>
+
+                </tr>
+
+                {% endfor %}
+
+            </tbody>
+
+        </table>
+
+    </div>
+
+    {% else %}
+
+    <p>No calls have been recorded yet.</p>
+
+    {% endif %}
+
+    <br>
+
+    <a class="button" href="/calls">
+        View All Call History
+    </a>
+
+</section>
 
 <!-- QUICK ACTIONS -->
 
@@ -156,42 +187,23 @@
 
     <h2>Quick Actions</h2>
 
-    <a
-        class="button"
-        href="/contacts"
-    >
+    <a class="button" href="/contacts">
         Manage Contacts
     </a>
 
-
-    <a
-        class="button"
-        href="/leads"
-    >
+    <a class="button" href="/leads">
         Manage Leads
     </a>
 
-
-    <a
-        class="button"
-        href="/calls"
-    >
+    <a class="button" href="/calls">
         Call History
     </a>
 
-
-    <a
-        class="button"
-        href="/voice-architecture"
-    >
+    <a class="button" href="/voice-architecture">
         🎙 Configure Voice
     </a>
 
-
-    <a
-        class="button"
-        href="/assistant"
-    >
+    <a class="button" href="/assistant">
         Ask AI Assistant
     </a>
 
